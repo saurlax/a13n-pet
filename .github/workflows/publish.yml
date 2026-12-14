@@ -1,0 +1,74 @@
+name: Build and Publish
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: astral-sh/setup-uv@v5
+
+      - name: Build sdist and wheel
+        run: uv build
+
+      - name: Verify release version matches tag
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import glob, os, zipfile
+
+          tag = os.environ["RELEASE_TAG"]
+          expected = tag.removeprefix("v")
+          wheels = glob.glob("dist/*.whl")
+          assert len(wheels) == 1, f"Expected 1 wheel, found {wheels}"
+
+          with zipfile.ZipFile(wheels[0]) as zf:
+              meta_name = next(n for n in zf.namelist() if n.endswith(".dist-info/METADATA"))
+              meta = zf.read(meta_name).decode("utf-8")
+
+          version = next(
+              line.split(": ", 1)[1].strip()
+              for line in meta.splitlines()
+              if line.startswith("Version: ")
+          )
+          print(f"Release tag: {tag}, built wheel version: {version}")
+          assert ".dev" not in version, f"Refusing to publish dev version {version} on release {tag}"
+          assert version == expected, f"Built version {version!r} does not match release tag {tag!r}"
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish-pypi:
+    needs: build
+    if: github.event_name == 'release'
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/a13n-pet
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - uses: pypa/gh-action-pypi-publish@release/v1

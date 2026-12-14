@@ -1,6 +1,6 @@
 [project]
 name = "a13n-pet"
-version = "0.2.0"
+dynamic = ["version"]
 description = "Multi-pet desktop companion and manager App Plugin for a13n Harness UI"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -13,8 +13,15 @@ Repository = "https://github.com/saurlax/a13n-pet"
 a13n-pet = "a13n_pet:definition"
 
 [build-system]
-requires = ["hatchling>=1.27,<2"]
+requires = ["hatchling>=1.27,<2", "hatch-vcs>=0.4,<1"]
 build-backend = "hatchling.build"
+
+[tool.hatch.version]
+source = "vcs"
+fallback-version = "0.0.0"
+
+[tool.hatch.version.raw-options]
+local_scheme = "no-local-version"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/a13n_pet"]
