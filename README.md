@@ -50,7 +50,9 @@ Open **Pets** in the sidebar (also reachable from **Settings → Apps → Pets**
 - **Place multiple pets**: Add multiple pet instances to the workbench at once, or temporarily hide the overlay without disabling the plugin.
 - **Customize each pet**: Edit nicknames, adjust size (`72px–180px`), pick a resting anchor (`left` / `center` / `right`), toggle autonomous patrol, and toggle Agent activity sync per pet.
 - **Control pets live**: Trigger a reaction, put a pet to sleep / wake it up, reset its position, and inspect its real-time pose.
-- **Browse the Pet catalog**: View available pet packs (`a13n-chan` is built in as the default pack; the species registry in `catalog.js` is structured for additional built-in and custom packs).
+- **Browse the Pet catalog**: Add a13n-chan, DeepSeek, GPT, Claude, Kimi, Qwen, Gemini, Grok, MiniMax, or Doubao. Each built-in pack has its own art for patrol, work, sleep, and reactions.
+
+The AI companions are fan designs. The DeepSeek whale maid adapts ZipZipPipe's design, based on 上善无形's 溟月, under CC BY-NC-SA 4.0. [Model-sheet references by 花糕](https://www.mfuns.net/article/122451) · [ZipZipPipe](https://space.bilibili.com/4168597) · [上善无形](https://space.bilibili.com/4456176) · [DeepSeek character license](https://github.com/PC2005-cloud/dsh-pet#许可)
 
 Click any companion to see an animated reaction. One mouse reaction playfully follows your live pointer for a moment. Drag a pet with the mouse or touch—she flails when lifted and settles back after landing. Auto-sleep timeout is configurable in the Pet manager (default 90 seconds). Reduced-motion settings disable autonomous movement and replace sprite loops with their first frames.
 

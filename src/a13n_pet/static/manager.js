@@ -348,41 +348,45 @@ function AddPetModal({ open, language, onClose, onAdd }) {
       },
       title: t(language, "Add pet", "添加宠物"),
       closeLabel: t(language, "Close", "关闭"),
-      size: "md",
+      size: "lg",
     },
     createElement(
       "div",
-      { className: "a13n-pet-picker-list" },
-      speciesList.map((species) =>
-        createElement(
+      { className: "a13n-pet-picker-grid" },
+      speciesList.map((species) => {
+        const name = speciesName(species, language);
+        return createElement(
           "div",
           { key: species.id, className: "a13n-pet-picker-item" },
           createElement(
             "div",
-            { className: "a13n-pet-avatar" },
+            { className: "a13n-pet-picker-art" },
             createElement("img", {
-              src: app.assetUrl(species.sprites.idle),
+              src: app.assetUrl(species.portrait ?? species.sprites.idle),
               alt: "",
+              decoding: "async",
             }),
           ),
           createElement(
-            "span",
-            { className: "a13n-pet-picker-name" },
-            speciesName(species, language),
-          ),
-          createElement(
-            Button,
-            {
-              size: "sm",
-              onClick: () => {
-                onAdd(species.id);
-                onClose();
+            "div",
+            { className: "a13n-pet-picker-footer" },
+            createElement("span", { className: "a13n-pet-picker-name" }, name),
+            createElement(
+              Button,
+              {
+                size: "icon",
+                variant: "secondary",
+                "aria-label": t(language, `Place ${name}`, `放置${name}`),
+                onClick: () => {
+                  onAdd(species.id);
+                  onClose();
+                },
               },
-            },
-            t(language, "Place", "放置"),
+              createElement("span", { className: "a13n-pet-picker-plus", "aria-hidden": true }),
+            ),
           ),
-        ),
-      ),
+        );
+      }),
     ),
   );
 }

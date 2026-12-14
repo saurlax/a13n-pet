@@ -13,6 +13,17 @@ import {
 import { activityPose } from "./activity.js";
 import { getSpecies, speciesName } from "./catalog.js";
 import {
+  clipBackground,
+  clipDuration,
+  clipFrame,
+  nextPlantTime,
+  paintClip,
+  poseClip,
+  poseClipKeys,
+  preloadAtlas,
+  sampleClip,
+} from "./sprite-clips.js";
+import {
   setRuntimePose,
   subscribePetCommands,
   usePetStore,
@@ -22,6 +33,7 @@ import { useStrawberryEffects } from "./strawberry-effects.js";
 const PATROL_MS = 7_000;
 const DRAG_THRESHOLD = 5;
 const REACTION_MS = { wave: 1_450, stomp: 1_100, bite: 950 };
+const PATROL_CLIPS = ["walkLeft", "walkRight", "stopLeft", "stopRight"];
 
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const transform = ({ x, lift }) => `translate3d(${x}px, ${-lift}px, 0)`;
@@ -93,14 +105,13 @@ function PetActor({
   const app = useApp();
   const species = getSpecies(pet.speciesId);
   const activity = pet.followActivity ? hostActivity : undefined;
-  const quiet = useQuietPose(
-    pet.sleeping || Boolean(activity),
-    pet.patrol,
-    sleepAfterMs,
-  );
+  const posterFallback = !species.sprites.walk;
   const [interaction, setInteraction] = useState(null);
   const [reaction, setReaction] = useState(null);
+  const [readyAtlases, setReadyAtlases] = useState(() => new Set());
+  const [patrolling, setPatrolling] = useState(false);
   const actorRef = useRef(null);
+  const clipRef = useRef(null);
   const position = useRef({ x: 0, lift: 0 });
   const direction = useRef(pet.anchor === "left" ? 1 : -1);
   const pointer = useRef(null);
@@ -110,25 +121,61 @@ function PetActor({
   bucketIndexRef.current = bucketIndex;
   const mountedAnchor = useRef(null);
 
-  const pose =
+  const clips = useMemo(() => species.clips && Object.fromEntries(
+    Object.entries(species.clips).map(([name, clip]) => [
+      name, { ...clip, url: app.assetUrl(clip.file) },
+    ]),
+  ), [app, species]);
+  const clipReady = (name) => readyAtlases.has(clips?.[name]?.url);
+  const canPlay = (name) => poseClipKeys(name).every(clipReady);
+  const patrolClips = !reducedMotion && PATROL_CLIPS.every(clipReady) ? clips : null;
+  const readyLeftRest = !reducedMotion && clipReady("stopLeft") ? clips.stopLeft : null;
+  const quiet = useQuietPose(
+    pet.sleeping || Boolean(activity),
+    pet.patrol && (!posterFallback || Boolean(patrolClips)),
+    sleepAfterMs,
+  );
+
+  const requestedPose =
     interaction ??
     reaction ??
     (pet.sleeping
       ? "sleep"
       : activity ?? (reducedMotion && quiet === "walk" ? "idle" : quiet));
+  const requestedPoseRef = useRef(requestedPose);
+  requestedPoseRef.current = requestedPose;
+  const settling = requestedPose === "idle" && patrolling && pet.patrol && patrolClips;
+  const pose = settling ? "walk" : requestedPose;
+  const playPoseClip = pose !== "walk" && (!reducedMotion || posterFallback) && canPlay(pose);
+  const animatedReaction = !reducedMotion && reaction !== null && canPlay(reaction);
+
+  useEffect(() => {
+    if (!clips || (reducedMotion && !posterFallback)) return;
+    let cancelled = false;
+    const urls = new Set(Object.values(clips).map(({ url }) => url));
+    for (const url of urls) {
+      preloadAtlas(url).then(() => {
+        if (!cancelled) setReadyAtlases((current) => current.has(url) ? current : new Set([...current, url]));
+      }, (error) => {
+        if (!cancelled) console.warn(`Could not load pet animation atlas ${url}`, error);
+      });
+    }
+    return () => { cancelled = true; };
+  }, [clips, reducedMotion, posterFallback]);
 
   const spriteStyle = useMemo(
     () => ({
       "--pet-size": `${pet.size}px`,
       "--pet-hitbox-w": String(species.hitboxRatio.width),
       "--pet-hitbox-h": String(species.hitboxRatio.height),
-      "--pet-sprite-idle": `url("${app.assetUrl(species.sprites.idle)}")`,
-      "--pet-sprite-walk": `url("${app.assetUrl(species.sprites.walk)}")`,
-      "--pet-sprite-panic": `url("${app.assetUrl(species.sprites.panic)}")`,
-      "--pet-sprite-activity": `url("${app.assetUrl(species.sprites.activity)}")`,
-      "--pet-sprite-reactions": `url("${app.assetUrl(species.sprites.reactions)}")`,
+      ...Object.fromEntries(Object.entries(species.sprites).map(([name, file]) => [
+        `--pet-sprite-${name}`, `url("${app.assetUrl(file)}")`,
+      ])),
+      ...(readyLeftRest ? {
+        "--pet-rest-left": clipBackground(readyLeftRest, readyLeftRest.frames - 1),
+      } : {}),
     }),
-    [app, pet.size, species],
+    [app, pet.size, species, readyLeftRest],
   );
 
   useEffect(() => {
@@ -240,26 +287,117 @@ function PetActor({
     place(position.current.x, position.current.lift);
   }, [pet.size]);
 
-  useEffect(() => {
-    if (pose !== "walk" || reducedMotion) return;
+  useLayoutEffect(() => {
+    if (pose !== "walk" || reducedMotion) {
+      setPatrolling(false);
+      return;
+    }
+
+    const layer = clipRef.current;
+    const actor = actorRef.current;
+    setPatrolling(Boolean(patrolClips));
     let frame;
     let last;
+    let elapsed = 0;
+    let stopAt;
+    let paintedClip;
+    let paintedFrame;
     const speed = species.patrolSpeed;
+
     function patrol(now) {
-      const elapsed = last === undefined ? 0 : Math.min(now - last, 45);
+      const delta = last === undefined ? 0 : Math.min(now - last, 45);
       last = now;
-      const max = bounds().x;
-      let x = position.current.x + direction.current * elapsed * speed;
-      if (x <= 0 || x >= max) {
-        face(x <= 0 ? 1 : -1);
-        x = clamp(x, 0, max);
+      const side = direction.current < 0 ? "Left" : "Right";
+      const walk = patrolClips?.[`walk${side}`];
+      const stop = patrolClips?.[`stop${side}`];
+      if (walk && stop) {
+        if (requestedPoseRef.current === "idle") {
+          stopAt ??= nextPlantTime(walk, elapsed);
+        } else if (stopAt !== undefined) {
+          if (elapsed >= stopAt) {
+            elapsed = 0;
+            setPatrolling(true);
+          }
+          stopAt = undefined;
+        }
       }
-      place(x, 0);
+
+      const travelMs = stopAt === undefined ? delta : Math.max(0, Math.min(delta, stopAt - elapsed));
+      elapsed += delta;
+      const max = bounds().x;
+      const scale = walk && actor ? actor.offsetHeight / (108 * species.hitboxRatio.height) : 1;
+      if (travelMs > 0 && max > 0) {
+        const x = position.current.x + direction.current * travelMs * speed * scale;
+        if (stopAt === undefined && (x <= 0 || x >= max)) face(x <= 0 ? 1 : -1);
+        place(x, 0);
+      }
+
+      if (walk && stop && layer) {
+        const stopping = stopAt !== undefined && elapsed >= stopAt;
+        const clip = stopping ? stop : patrolClips[direction.current < 0 ? "walkLeft" : "walkRight"];
+        const clipTime = stopping ? elapsed - stopAt : elapsed;
+        if (stopping && clipTime >= clipDuration(clip)) {
+          setPatrolling(false);
+          frame = requestAnimationFrame(patrol);
+          return;
+        }
+        const showPlant = stopping && clip.fromPlant && clipTime < clip.frameMs;
+        const displayClip = showPlant ? walk : clip;
+        const index = showPlant ? clipFrame(walk, stopAt, true) : clipFrame(clip, clipTime, !stopping);
+        if (displayClip !== paintedClip || index !== paintedFrame) {
+          paintClip(layer, displayClip, index);
+          paintedClip = displayClip;
+          paintedFrame = index;
+        }
+      }
       frame = requestAnimationFrame(patrol);
     }
     frame = requestAnimationFrame(patrol);
-    return () => cancelAnimationFrame(frame);
-  }, [pose, reducedMotion, species.patrolSpeed]);
+    return () => {
+      cancelAnimationFrame(frame);
+      if (layer) layer.hidden = true;
+    };
+  }, [pose, reducedMotion, species, patrolClips]);
+
+  useLayoutEffect(() => {
+    const layer = clipRef.current;
+    const actor = actorRef.current;
+    if (!playPoseClip || !layer || !actor) return;
+
+    function currentClip() {
+      return poseClip(clips, pose, direction.current, actor.dataset.airborne === "true");
+    }
+
+    if (reducedMotion) {
+      const clip = currentClip();
+      paintClip(layer, clip, clip.once ? 1 : 0);
+      return () => { layer.hidden = true; };
+    }
+
+    const start = performance.now();
+    let timer;
+    let lastClip;
+    let lastIndex;
+    function play() {
+      const clip = currentClip();
+      const sample = sampleClip(clip, performance.now() - start);
+      if (!sample) {
+        setReaction((current) => current === pose ? null : current);
+        return;
+      }
+      if (clip !== lastClip || sample.index !== lastIndex) {
+        paintClip(layer, clip, sample.index);
+        lastClip = clip;
+        lastIndex = sample.index;
+      }
+      timer = setTimeout(play, Math.max(1, sample.delay));
+    }
+    play();
+    return () => {
+      clearTimeout(timer);
+      layer.hidden = true;
+    };
+  }, [pose, playPoseClip, clips, reducedMotion]);
 
   function aimBite(point) {
     if (!actorRef.current) return false;
@@ -275,20 +413,22 @@ function PetActor({
   }
 
   useEffect(() => {
-    if (!reaction) return;
+    if (!reaction || animatedReaction) return;
     const timeout = setTimeout(
       () => setReaction(null),
       REACTION_MS[reaction] ?? 1_200,
     );
-    if (reaction !== "bite") return () => clearTimeout(timeout);
+    return () => clearTimeout(timeout);
+  }, [reaction, animatedReaction]);
 
+  useEffect(() => {
+    if (reaction !== "bite") return;
     const element = actorRef.current;
     function follow(event) {
       if (!aimBite(event)) setReaction(null);
     }
     window.addEventListener("pointermove", follow);
     return () => {
-      clearTimeout(timeout);
       window.removeEventListener("pointermove", follow);
       element?.style.removeProperty("--pet-bite-x");
       element?.style.removeProperty("--pet-bite-y");
@@ -388,6 +528,8 @@ function PetActor({
       "data-pet-id": pet.id,
       "data-species": pet.speciesId,
       "data-pose": pose,
+      "data-atlas-ready": Boolean(readyLeftRest),
+      "data-poster-fallback": posterFallback,
       "aria-label": label,
       onPointerDown: handleDown,
       onPointerMove: handleMove,
@@ -398,6 +540,7 @@ function PetActor({
         if (event.detail === 0) react();
       },
     },
+    createElement("span", { className: "a13n-pet-clip", ref: clipRef, hidden: true, "aria-hidden": true }),
     createElement("span", { className: "a13n-pet-art", "aria-hidden": true }),
   );
 }

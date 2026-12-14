@@ -61,7 +61,8 @@ div.a13n-pet-stage {
   opacity: 0;
 }
 
-.a13n-pet-art {
+.a13n-pet-art,
+.a13n-pet-clip {
   position: absolute;
   left: 50%;
   bottom: -1px;
@@ -71,13 +72,39 @@ div.a13n-pet-stage {
   pointer-events: none;
 }
 
+.a13n-pet-clip {
+  background-repeat: no-repeat;
+  transform-origin: 50% 94%;
+}
+
+.a13n-pet-clip:not([hidden]) + .a13n-pet-art::before {
+  visibility: hidden;
+}
+
+.a13n-pet-actor:is([data-pose="idle"], [data-pose="waiting"], [data-pose="error"], [data-pose="sleep"]) .a13n-pet-clip {
+  animation: a13n-pet-sleep 3s ease-in-out infinite;
+}
+
+.a13n-pet-actor[data-poster-fallback="true"][data-pose="wave"] .a13n-pet-clip {
+  animation: a13n-pet-wave-sway 360ms ease-in-out 70ms;
+}
+
+.a13n-pet-actor[data-airborne="true"]:is([data-pose="dragging"], [data-pose="falling"]) .a13n-pet-clip {
+  animation: a13n-pet-sway var(--pet-sway) ease-in-out infinite alternate;
+}
+
 .a13n-pet-art::before {
   content: "";
   position: absolute;
   inset: 0;
   background: var(--pet-sprite-idle, url("./pets/a13n-chan/idle.png")) center / contain no-repeat;
-  transform: scaleX(var(--pet-facing));
+  transform: scaleX(var(--pet-art-facing, var(--pet-facing)));
   transform-origin: 50% 94%;
+}
+
+.a13n-pet-actor[data-atlas-ready="true"][data-facing="left"]:is([data-pose="idle"], [data-pose="waiting"], [data-pose="error"], [data-pose="held"]) .a13n-pet-art::before {
+  --pet-art-facing: 1;
+  background: var(--pet-rest-left);
 }
 
 .a13n-pet-actor[data-pose="idle"] .a13n-pet-art::before,
@@ -152,7 +179,7 @@ div.a13n-pet-stage {
   animation: a13n-pet-two-frames var(--pet-cycle, 0.38s) step-end infinite;
 }
 
-.a13n-pet-actor[data-pose="bite"] .a13n-pet-art {
+.a13n-pet-actor[data-pose="bite"] :is(.a13n-pet-art, .a13n-pet-clip) {
   transform: translate(var(--pet-bite-x, 0px), var(--pet-bite-y, 0px));
   transition: transform 100ms ease-out;
 }
@@ -191,6 +218,17 @@ div.a13n-pet-stage {
   background: #fff0f4;
 }
 
+.a13n-pet-actor[data-poster-fallback="true"][data-pose] .a13n-pet-art {
+  bottom: -1px;
+  animation: none;
+}
+
+.a13n-pet-actor[data-poster-fallback="true"][data-pose] .a13n-pet-art::before {
+  background: var(--pet-sprite-idle) center / contain no-repeat;
+  transform: none;
+  animation: none;
+}
+
 @keyframes a13n-pet-four-frames {
   0%, 100% { background-position: 0 0; }
   25% { background-position: 100% 0; }
@@ -204,7 +242,7 @@ div.a13n-pet-stage {
 }
 
 @keyframes a13n-pet-breathe {
-  50% { transform: scaleX(var(--pet-facing)) scaleY(0.975); }
+  50% { transform: scaleX(var(--pet-art-facing, var(--pet-facing))) scaleY(0.975); }
 }
 
 @keyframes a13n-pet-sway {
@@ -212,11 +250,17 @@ div.a13n-pet-stage {
   to { rotate: 8deg; }
 }
 
+@keyframes a13n-pet-wave-sway {
+  25%, 75% { rotate: calc(2deg * var(--pet-facing)); }
+  50% { rotate: calc(-2deg * var(--pet-facing)); }
+}
+
 @keyframes a13n-pet-sleep {
   50% { transform: scaleY(0.97); }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .a13n-pet-actor .a13n-pet-clip,
   .a13n-pet-actor .a13n-pet-art,
   .a13n-pet-actor .a13n-pet-art::before {
     animation: none !important;
