@@ -1,6 +1,6 @@
 # a13n-pet
 
-![a13n-pet cover featuring a13n-chan and the Strawberry Letter theme in Harness WebUI](https://raw.githubusercontent.com/saurlax/a13n-pet/main/.github/assets/cover.webp)
+![Ten a13n-pet companions peeking into the Strawberry Letter Harness WebUI from the top and sides](https://raw.githubusercontent.com/saurlax/a13n-pet/main/.github/assets/cover.webp)
 
 **a13n-pet** is a multi-pet desktop companion and manager App Plugin for [a13n Harness UI](https://github.com/converge-ai-labs/agent-foundation), with **a13n-chan** built in as the default pet. Place one or more companions along the bottom edge of the owner WebUI, manage them from the sidebar **Pets** page, and pair them with the **Strawberry Letter** theme.
 
