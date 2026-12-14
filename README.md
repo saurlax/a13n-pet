@@ -6,21 +6,35 @@
 
 ## Try it
 
-Requires Python 3.13 or newer. The plugin runs on Harness UI 0.54.x, and the Strawberry Letter theme requires a build with App Plugin theme support. From the checkout, run it on the published host:
+Requires Python 3.13 or newer. The plugin runs on Harness UI 0.54.x, and the Strawberry Letter theme requires a build with App Plugin theme support.
+
+### Install from PyPI (recommended)
+
+Use `uv` to install the plugin from PyPI and launch Harness WebUI in one command.
+
+```sh
+uv tool run --python 3.13 --with a13n-pet a13n-harness-ui webui
+```
+
+Open the local URL printed by Harness UI and sign in as the owner. **a13n-chan** appears on the main WebUI by default, and a **Pets** entry appears in the left sidebar.
+
+### Run from source
+
+For a local checkout, run the following command from the repository root.
 
 ```sh
 uv tool run --python 3.13 --from 'a13n-harness-ui==0.54.0' --with . a13n-harness-ui webui
 ```
 
-Open the local URL printed by Harness UI and sign in as the owner. **a13n-chan** appears on the main WebUI by default, and a **Pets** entry appears in the left sidebar.
-
-For a uv tool installation built from the Agent Foundation checkout, install the plugin into the tool's existing environment and restart the WebUI:
+If you installed Harness UI as a uv tool from an Agent Foundation checkout, run the following command from the `a13n-pet` checkout to add the plugin to that tool environment. Then restart the WebUI.
 
 ```sh
 uv pip install --python "$(uv tool dir)/a13n-harness-ui/bin/python" --no-deps .
 ```
 
-To disable the App, add this to your Harness UI configuration and restart:
+### Disable the plugin
+
+Add the following to your Harness UI configuration and restart the WebUI.
 
 ```yaml
 app_plugins:
